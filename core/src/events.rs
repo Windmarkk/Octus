@@ -50,6 +50,24 @@ pub enum DiscoveryMethod {
     TcpConnect,
 }
 
+/// M2: port durumu (TCP-connect sonucu).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum PortState {
+    /// Bağlantı kabul edildi.
+    Open,
+    /// RST geldi (ConnectionRefused).
+    Closed,
+    /// Zaman aşımı veya ağ ulaşılamaz.
+    Filtered,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum Proto {
+    Tcp,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, JsonSchema)]
 pub struct VerifiedTarget {
     /// Normalize edilmiş hedef (IP veya CIDR).
@@ -87,6 +105,22 @@ pub enum Event {
         mac: Option<String>,
         vendor: Option<String>,
         methods: Vec<DiscoveryMethod>,
+    },
+    /// M2: tek port sonucu. `service` ve `banner` M3'ün alanıdır; M2'de her zaman `null`.
+    PortResult {
+        ip: ScopedIp,
+        port: u16,
+        proto: Proto,
+        state: PortState,
+        service: Option<String>,
+        banner: Option<String>,
+    },
+    /// M2: port taramasının bitiş özeti (kapalı portlar olay olarak yayınlanmasa da sayılır).
+    PortScanSummary {
+        probes: u64,
+        open: u64,
+        closed: u64,
+        filtered: u64,
     },
     ScanFinished {
         module: Module,
@@ -206,10 +240,10 @@ Fut: Future<Output = Result<(), CoreError>>,
                           message: e.to_string(),
         });
     }
-    let status = if result.is_ok() {
-        FinishStatus::Ok
-    } else {
-        FinishStatus::Failed
+    let status = match &result {
+        Ok(()) => FinishStatus::Ok,
+        Err(CoreError::Interrupted) => FinishStatus::Cancelled,
+        Err(_) => FinishStatus::Failed,
     };
     let _ = sink.emit(Event::ScanFinished {
         module,

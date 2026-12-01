@@ -8,7 +8,7 @@ use std::process::ExitCode;
 use std::time::Duration;
 
 use clap::{Parser, Subcommand};
-use octus_core::discovery;
+use octus_core::{discovery, portscan};
 use octus_core::events::{
     generate_scan_id, run_with_lifecycle, validate_scan_id, Envelope, VerifiedTarget,
 };
@@ -64,6 +64,21 @@ enum Command {
         #[arg(long)]
         no_tcp: bool,
     },
+    /// M2: TCP-connect port taraması (open / closed / filtered).
+    ScanPorts {
+        /// IP adresi veya IPv4 CIDR (hostname kabul edilmez).
+        #[arg(required = true)]
+        targets: Vec<String>,
+        /// Port ifadesi: 22,80,443 | 1-1024 | top100 (karışık kullanılabilir).
+        #[arg(long, default_value = "top100")]
+        ports: String,
+        /// Kapalı portlar için de port_result olayı yayınla.
+        #[arg(long)]
+        include_closed: bool,
+        /// host × port deneme sayısı üst sınırı.
+        #[arg(long, default_value_t = portscan::MAX_PROBES)]
+        max_probes: u64,
+    },
     /// Olay sözleşmesinin JSON Schema'sını üretir (varsayılan: stdout).
     Schema {
         #[arg(long)]
@@ -107,6 +122,30 @@ async fn run(cli: Cli) -> Result<(), CoreError> {
         Command::CheckScope { targets } => {
             let sink = EventSink::stdout(resolve_scan_id(cli.scan_id)?);
             run_with_lifecycle(&sink, Module::Core, || async { check_scope(&sink, &targets) })
+            .await
+        }
+        Command::ScanPorts {
+            targets,
+            ports,
+            include_closed,
+            max_probes,
+        } => {
+            let parsed = parse_targets(&targets)?;
+            let port_list = portscan::ports::parse_ports(&ports)?;
+            let opts = portscan::Options {
+                include_closed,
+                max_probes,
+            };
+            opts.validate()?;
+            let sink = EventSink::stdout(resolve_scan_id(cli.scan_id)?);
+            run_with_lifecycle(&sink, Module::PortScan, || async {
+                sink.emit(Event::ScopeVerified {
+                    targets: verified(&parsed),
+                })?;
+                portscan::scan(&parsed, &port_list, opts, &throttle, &sink)
+                    .await
+                    .map(|_| ())
+            })
             .await
         }
         Command::Discover {

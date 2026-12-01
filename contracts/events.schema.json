@@ -1,85 +1,161 @@
 {
   "$schema": "http://json-schema.org/draft-07/schema#",
-  "title": "Envelope",
-  "type": "object",
+  "definitions": {
+    "DiscoveryMethod": {
+      "description": "Bir hostun hangi yöntemle canlı görüldüğü.",
+      "enum": [
+        "arp",
+        "icmp",
+        "tcp_connect"
+      ],
+      "type": "string"
+    },
+    "FinishStatus": {
+      "enum": [
+        "ok",
+        "failed",
+        "cancelled"
+      ],
+      "type": "string"
+    },
+    "Module": {
+      "enum": [
+        "core",
+        "discovery",
+        "port_scan",
+        "banner",
+        "tls",
+        "passive",
+        "pipeline"
+      ],
+      "type": "string"
+    },
+    "PortState": {
+      "description": "M2: port durumu (TCP-connect sonucu).",
+      "oneOf": [
+        {
+          "description": "Bağlantı kabul edildi.",
+          "enum": [
+            "open"
+          ],
+          "type": "string"
+        },
+        {
+          "description": "RST geldi (ConnectionRefused).",
+          "enum": [
+            "closed"
+          ],
+          "type": "string"
+        },
+        {
+          "description": "Zaman aşımı veya ağ ulaşılamaz.",
+          "enum": [
+            "filtered"
+          ],
+          "type": "string"
+        }
+      ]
+    },
+    "Proto": {
+      "enum": [
+        "tcp"
+      ],
+      "type": "string"
+    },
+    "ScopedIp": {
+      "format": "ip",
+      "type": "string"
+    },
+    "VerifiedTarget": {
+      "properties": {
+        "host_count": {
+          "format": "uint64",
+          "minimum": 0.0,
+          "type": "integer"
+        },
+        "target": {
+          "description": "Normalize edilmiş hedef (IP veya CIDR).",
+          "type": "string"
+        }
+      },
+      "required": [
+        "host_count",
+        "target"
+      ],
+      "type": "object"
+    }
+  },
   "oneOf": [
     {
-      "type": "object",
-      "required": [
-        "module",
-        "type"
-      ],
       "properties": {
         "module": {
           "$ref": "#/definitions/Module"
         },
         "type": {
-          "type": "string",
           "enum": [
             "scan_started"
-          ]
+          ],
+          "type": "string"
         }
-      }
+      },
+      "required": [
+        "module",
+        "type"
+      ],
+      "type": "object"
     },
     {
-      "type": "object",
+      "properties": {
+        "targets": {
+          "items": {
+            "$ref": "#/definitions/VerifiedTarget"
+          },
+          "type": "array"
+        },
+        "type": {
+          "enum": [
+            "scope_verified"
+          ],
+          "type": "string"
+        }
+      },
       "required": [
         "targets",
         "type"
       ],
-      "properties": {
-        "targets": {
-          "type": "array",
-          "items": {
-            "$ref": "#/definitions/VerifiedTarget"
-          }
-        },
-        "type": {
-          "type": "string",
-          "enum": [
-            "scope_verified"
-          ]
-        }
-      }
+      "type": "object"
     },
     {
-      "type": "object",
+      "properties": {
+        "done": {
+          "format": "uint64",
+          "minimum": 0.0,
+          "type": "integer"
+        },
+        "module": {
+          "$ref": "#/definitions/Module"
+        },
+        "total": {
+          "format": "uint64",
+          "minimum": 0.0,
+          "type": "integer"
+        },
+        "type": {
+          "enum": [
+            "progress"
+          ],
+          "type": "string"
+        }
+      },
       "required": [
         "done",
         "module",
         "total",
         "type"
       ],
-      "properties": {
-        "done": {
-          "type": "integer",
-          "format": "uint64",
-          "minimum": 0.0
-        },
-        "module": {
-          "$ref": "#/definitions/Module"
-        },
-        "total": {
-          "type": "integer",
-          "format": "uint64",
-          "minimum": 0.0
-        },
-        "type": {
-          "type": "string",
-          "enum": [
-            "progress"
-          ]
-        }
-      }
+      "type": "object"
     },
     {
-      "type": "object",
-      "required": [
-        "code",
-        "message",
-        "module",
-        "type"
-      ],
       "properties": {
         "code": {
           "type": "string"
@@ -91,21 +167,21 @@
           "$ref": "#/definitions/Module"
         },
         "type": {
-          "type": "string",
           "enum": [
             "warning"
-          ]
+          ],
+          "type": "string"
         }
-      }
-    },
-    {
-      "type": "object",
+      },
       "required": [
         "code",
         "message",
         "module",
         "type"
       ],
+      "type": "object"
+    },
+    {
       "properties": {
         "code": {
           "type": "string"
@@ -117,21 +193,22 @@
           "$ref": "#/definitions/Module"
         },
         "type": {
-          "type": "string",
           "enum": [
             "error"
-          ]
+          ],
+          "type": "string"
         }
-      }
+      },
+      "required": [
+        "code",
+        "message",
+        "module",
+        "type"
+      ],
+      "type": "object"
     },
     {
       "description": "M1: canlı host. `mac` ve `vendor` yalnızca ARP ile gelir.",
-      "type": "object",
-      "required": [
-        "ip",
-        "methods",
-        "type"
-      ],
       "properties": {
         "ip": {
           "$ref": "#/definitions/ScopedIp"
@@ -143,16 +220,16 @@
           ]
         },
         "methods": {
-          "type": "array",
           "items": {
             "$ref": "#/definitions/DiscoveryMethod"
-          }
+          },
+          "type": "array"
         },
         "type": {
-          "type": "string",
           "enum": [
             "host_found"
-          ]
+          ],
+          "type": "string"
         },
         "vendor": {
           "type": [
@@ -160,21 +237,104 @@
             "null"
           ]
         }
-      }
-    },
-    {
-      "type": "object",
+      },
       "required": [
-        "duration_ms",
-        "module",
-        "status",
+        "ip",
+        "methods",
         "type"
       ],
+      "type": "object"
+    },
+    {
+      "description": "M2: tek port sonucu. `service` ve `banner` M3'ün alanıdır; M2'de her zaman `null`.",
+      "properties": {
+        "banner": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "ip": {
+          "$ref": "#/definitions/ScopedIp"
+        },
+        "port": {
+          "format": "uint16",
+          "minimum": 0.0,
+          "type": "integer"
+        },
+        "proto": {
+          "$ref": "#/definitions/Proto"
+        },
+        "service": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "state": {
+          "$ref": "#/definitions/PortState"
+        },
+        "type": {
+          "enum": [
+            "port_result"
+          ],
+          "type": "string"
+        }
+      },
+      "required": [
+        "ip",
+        "port",
+        "proto",
+        "state",
+        "type"
+      ],
+      "type": "object"
+    },
+    {
+      "description": "M2: port taramasının bitiş özeti (kapalı portlar olay olarak yayınlanmasa da sayılır).",
+      "properties": {
+        "closed": {
+          "format": "uint64",
+          "minimum": 0.0,
+          "type": "integer"
+        },
+        "filtered": {
+          "format": "uint64",
+          "minimum": 0.0,
+          "type": "integer"
+        },
+        "open": {
+          "format": "uint64",
+          "minimum": 0.0,
+          "type": "integer"
+        },
+        "probes": {
+          "format": "uint64",
+          "minimum": 0.0,
+          "type": "integer"
+        },
+        "type": {
+          "enum": [
+            "port_scan_summary"
+          ],
+          "type": "string"
+        }
+      },
+      "required": [
+        "closed",
+        "filtered",
+        "open",
+        "probes",
+        "type"
+      ],
+      "type": "object"
+    },
+    {
       "properties": {
         "duration_ms": {
-          "type": "integer",
           "format": "uint64",
-          "minimum": 0.0
+          "minimum": 0.0,
+          "type": "integer"
         },
         "module": {
           "$ref": "#/definitions/Module"
@@ -183,86 +343,42 @@
           "$ref": "#/definitions/FinishStatus"
         },
         "type": {
-          "type": "string",
           "enum": [
             "scan_finished"
-          ]
+          ],
+          "type": "string"
         }
-      }
+      },
+      "required": [
+        "duration_ms",
+        "module",
+        "status",
+        "type"
+      ],
+      "type": "object"
     }
-  ],
-  "required": [
-    "scan_id",
-    "schema_version",
-    "ts_ms"
   ],
   "properties": {
     "scan_id": {
       "type": "string"
     },
     "schema_version": {
-      "type": "integer",
       "format": "uint32",
-      "minimum": 0.0
+      "minimum": 0.0,
+      "type": "integer"
     },
     "ts_ms": {
       "description": "Unix epoch, milisaniye.",
-      "type": "integer",
       "format": "uint64",
-      "minimum": 0.0
+      "minimum": 0.0,
+      "type": "integer"
     }
   },
-  "definitions": {
-    "DiscoveryMethod": {
-      "description": "Bir hostun hangi yöntemle canlı görüldüğü.",
-      "type": "string",
-      "enum": [
-        "arp",
-        "icmp",
-        "tcp_connect"
-      ]
-    },
-    "FinishStatus": {
-      "type": "string",
-      "enum": [
-        "ok",
-        "failed",
-        "cancelled"
-      ]
-    },
-    "Module": {
-      "type": "string",
-      "enum": [
-        "core",
-        "discovery",
-        "port_scan",
-        "banner",
-        "tls",
-        "passive",
-        "pipeline"
-      ]
-    },
-    "ScopedIp": {
-      "type": "string",
-      "format": "ip"
-    },
-    "VerifiedTarget": {
-      "type": "object",
-      "required": [
-        "host_count",
-        "target"
-      ],
-      "properties": {
-        "host_count": {
-          "type": "integer",
-          "format": "uint64",
-          "minimum": 0.0
-        },
-        "target": {
-          "description": "Normalize edilmiş hedef (IP veya CIDR).",
-          "type": "string"
-        }
-      }
-    }
-  }
+  "required": [
+    "scan_id",
+    "schema_version",
+    "ts_ms"
+  ],
+  "title": "Envelope",
+  "type": "object"
 }
