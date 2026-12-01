@@ -1,0 +1,134 @@
+OCTUS - EKLENEBİLECEKLER
+========================
+Her faz için tespit edilen eksikler burada tutulur. Yeni faz incelemesinde
+aynı biçimde yeni bir bölüm eklenir. Giderilen maddeler [x] ile işaretlenir.
+
+------------------------------------------------------------------------
+M1 EKSİKLİKLER (Host keşfi)
+------------------------------------------------------------------------
+[ ] 1. ARP yanıtları kaybolabilir.
+       Tüm istekler gönderildikten sonra yanıtlar okunuyor; yanıt penceresi
+       yalnızca timeout_ms (varsayılan 1,5 sn). Büyük ağlarda (ör. /16 @ 500 pps
+       = 2 dakikadan uzun gönderim) yanıtlar çekirdek tamponunda taşabilir.
+       -> Gönderme ve okuma eşzamanlı yürütülmeli.
+
+[ ] 2. host_found olayları sona kadar bekliyor.
+       Üç yöntem de bitince toplu yayınlanıyor; progress da yalnızca yöntem
+       bazında (1/3, 2/3, 3/3).
+       -> Her host bulunur bulunmaz yayınlanmalı (canlı takip / Faz 9 için).
+
+[ ] 3. Çıkış kodları ve iptal. (KISMEN: CoreError::Interrupted, exit 5 ve
+       status "cancelled" M2 ile eklendi; M1 discover henüz Ctrl+C dinlemiyor,
+       yetki hatası (4) hâlâ eşlenmiyor.)
+       exit::PERMISSION_DENIED (4) ve exit::INTERRUPTED (5) tanımlı ama
+       CoreError::exit_code() döndürmüyor. Ctrl+C yakalanmıyor,
+       FinishStatus::Cancelled hiç üretilmiyor. Hiçbir yöntem çalışmazsa
+       tarama "0 host, başarılı" diye bitiyor.
+       -> Yetki hatası ve iptal ayrı kodlarla bildirilmeli; hiçbir yöntem
+          çalışamadıysa başarısızlık sayılmalı.
+
+[ ] 4. Gereksiz tarama.
+       ARP ile bulunmuş hostlara da ICMP ve TCP deneniyor. Yöntemler paralel
+       değil, sırayla çalışıyor.
+       -> Bulunmuş hostlar sonraki yöntemlerden çıkarılmalı; yöntemler
+          paralel çalıştırılabilir.
+
+[ ] 5. TCP-connect portları sabit (22, 80, 443, 445).
+       CLI'dan değiştirilemiyor. Bu portları filtreleyen ve ICMP'ye yanıt
+       vermeyen host bulunamaz.
+       -> Port listesi CLI/konfigürasyondan verilebilmeli.
+
+[ ] 6. Gerçek ağda deneme yapılmadı.
+       ARP ve ICMP root / CAP_NET_RAW gerektirdiği için yalnızca loopback
+       üzerinde test edildi.
+       -> Yetkili bir ortamda gerçek ağ doğrulaması yapılmalı.
+
+[ ] 7. Dokümantasyon eksik.
+       M1 çalıştırma notları, gerekli yetkiler (setcap cap_net_raw) ve örnek
+       NDJSON çıktısı yok; kökte README.md yok.
+
+(Not: Sözleşme ve test eksikleri giderildi - core/tests/ ve contracts/README.md.)
+
+------------------------------------------------------------------------
+M2 EKSİKLİKLER (Port tarama)
+------------------------------------------------------------------------
+Yapıldı: PortResult / PortScanSummary olayları, portscan/ (TCP-connect), port
+ifadesi ayrıştırıcı (liste, aralık, top100), scan-ports CLI, host×port sınırı,
+anlık olay yayını, Ctrl+C iptali (status: cancelled, çıkış kodu 5), testler.
+
+[ ] 1. Filtered durumu için deterministik test yok.
+       Zaman aşımı / ulaşılamaz durumu loopback'te üretilemiyor; yalnızca
+       open ve closed testli.
+[ ] 2. Ölü hostlarda olay seli.
+       Yanıt vermeyen host için her port "filtered" olay üretir
+       (/24 x 100 port = ~25 bin olay). Filtered olaylarını toplulaştırma veya
+       --include-filtered bayrağı düşünülmeli.
+[ ] 3. Port listesi "top100" yaklaşık 100 port (~100); gerçek kullanım
+       istatistiğine göre gözden geçirilmeli.
+[ ] 4. UDP tarama yok.
+[ ] 5. SYN / ham soket tarama yok (hızlı ve bağlantı bırakmaz; root gerekir).
+[ ] 6. Adaptif zaman aşımı (RTT ölçümü) ve port sırasını rastgeleleştirme yok.
+[ ] 7. Taramanın keşiften beslenmesi (discover -> scan-ports) çekirdekte yok;
+       Faz 8 orkestratörü yapacak.
+[ ] 8. service / banner alanları şemada var ama daima null (M3'te dolacak).
+[ ] 9. Gerçek ağda doğrulama yapılmadı (yalnızca loopback testleri).
+[ ] 10. Paket kaybı "filtered" olarak yanlış sınıflanabilir.
+       Zaman aşımına uğrayan bağlantı için yeniden deneme yok; kayıp bir SYN
+       açık portu "filtered" gösterebilir.
+       -> Filtered sonuçları için 1 kez yeniden deneme (--retries) eklenmeli.
+[ ] 11. Port taramada ana makine sınırları.
+       Çok sayıda eşzamanlı bağlantı geçici port ve dosya tanıtıcısı
+       tüketebilir (ulimit -n, ip_local_port_range). Başlangıçta kontrol
+       veya anlaşılır uyarı yok.
+[ ] 12. Hızlı olay yayını sırasında stdout kilidi.
+       Her görev kendi olayını EventSink kilidi altında yazıyor; çok yüksek
+       hızda (binlerce açık port) darboğaz olabilir. Ölçülmedi.
+[ ] 13. Host canlılığına bağlı atlama yok.
+       scan-ports tüm hostları tarar; M1'de canlı çıkmayan hostlar için
+       zaman aşımı bekleyerek süre harcanır (--only-alive veya host listesi
+       girdisi düşünülmeli).
+[ ] 14. Port listesi dosyadan / stdin'den okunamıyor (--ports-file, hedef
+       listesi dosyası) ve hedefler yalnızca komut satırı argümanı.
+[ ] 15. Hostun yanıt vermediği (tüm portlar filtered) durum için tek özet
+       olay yok; host bazlı özet (open/closed/filtered sayısı) eklenebilir.
+[ ] 16. IPv6 desteklenmiyor (scope kilidi yalnızca ::1 kabul ediyor).
+[ ] 17. TCP-connect tam el sıkışma yapar; hedefte uygulama loglarına düşer.
+       Bu bilinen bir ödünleşim; SYN taramaya geçilirse azalır.
+[ ] 18. Kalan testler: --include-closed + çok host, çok büyük port listesi
+       (65535) performans testi, ctrl_c sinyal testi (süreç düzeyinde),
+       progress adımının küçük toplamlarda davranışı.
+
+------------------------------------------------------------------------
+M3 EKSİKLİKLER (Banner / servis tespiti)
+------------------------------------------------------------------------
+(Henüz incelenmedi.)
+
+------------------------------------------------------------------------
+M4 EKSİKLİKLER (TLS denetimi)
+------------------------------------------------------------------------
+(Henüz incelenmedi.)
+
+------------------------------------------------------------------------
+M5 EKSİKLİKLER (Pasif ARP/DHCP)
+------------------------------------------------------------------------
+(Henüz incelenmedi.)
+
+------------------------------------------------------------------------
+M6 EKSİKLİKLER (Güvensiz protokoller / Finding motoru)
+------------------------------------------------------------------------
+(Henüz incelenmedi.)
+
+------------------------------------------------------------------------
+REST API + ORKESTRATÖR EKSİKLİKLERİ
+------------------------------------------------------------------------
+(Henüz incelenmedi.)
+
+------------------------------------------------------------------------
+FRONTEND EKSİKLİKLERİ
+------------------------------------------------------------------------
+(Henüz incelenmedi.)
+
+------------------------------------------------------------------------
+RAPOR VE ENTEGRASYON EKSİKLİKLERİ
+------------------------------------------------------------------------
+(Henüz incelenmedi.)
