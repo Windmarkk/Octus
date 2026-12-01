@@ -1,0 +1,48 @@
+# Octus geliştirme ortamı.
+#   docker compose build core
+#   docker compose run --rm core check-scope 192.168.1.0/24
+#   docker compose run --rm core discover 192.168.1.0/24
+# api ve web servisleri ilgili kodlar yazılınca "full" profiliyle açılır:
+#   docker compose --profile full up
+
+services:
+  core:
+    build: ./core
+    image: octus-core:dev
+    # ARP/ICMP ana makinenin L2 ağını görmeli; bridge ağında keşif anlamsız olur.
+    network_mode: host
+    # Root yerine yalnızca ham soket yetkisi; diğer yetkiler kapalı.
+    cap_drop: [ALL]
+    cap_add: [NET_RAW]
+    read_only: true
+    security_opt: ["no-new-privileges:true"]
+    profiles: ["tools", "full"]
+
+  api:
+    image: python:3.12-slim
+    working_dir: /app
+    volumes:
+      - ./api:/app
+      - ./contracts:/contracts:ro
+      - octus-data:/var/lib/octus
+    environment:
+      OCTUS_CORE_BIN: octus-core
+      OCTUS_DATA_DIR: /var/lib/octus
+    # app/main.py oluşturulunca etkinleştirin:
+    command: ["uvicorn", "app.main:app", "--host", "127.0.0.1", "--port", "8000"]
+    network_mode: host
+    profiles: ["full"]
+    depends_on: [core]
+
+  web:
+    image: node:22-slim
+    working_dir: /app
+    volumes:
+      - ./web:/app
+    command: ["npm", "run", "dev", "--", "--host", "127.0.0.1", "--port", "5173"]
+    network_mode: host
+    profiles: ["full"]
+    depends_on: [api]
+
+volumes:
+  octus-data:
