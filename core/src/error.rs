@@ -2,6 +2,7 @@
 
 use thiserror::Error;
 
+use crate::banner::BannerError;
 use crate::discovery::DiscoveryError;
 use crate::events::EventError;
 use crate::portscan::PortScanError;
@@ -30,6 +31,8 @@ pub enum CoreError {
     Discovery(#[from] DiscoveryError),
     #[error(transparent)]
     PortScan(#[from] PortScanError),
+    #[error(transparent)]
+    Banner(#[from] BannerError),
     #[error("tarama kullanıcı tarafından kesildi")]
     Interrupted,
     #[error("G/Ç hatası: {0}")]
@@ -49,6 +52,7 @@ impl CoreError {
             Self::Events(_) => "event_output_failed",
             Self::Discovery(_) => "discovery_error",
             Self::PortScan(_) => "portscan_error",
+            Self::Banner(_) => "banner_error",
             Self::Interrupted => "interrupted",
             Self::Io(_) => "io_error",
             Self::Json(_) => "json_error",
@@ -59,7 +63,7 @@ impl CoreError {
     pub fn exit_code(&self) -> u8 {
         match self {
             Self::Scope(_) => exit::SCOPE_VIOLATION,
-            Self::Limits(_) | Self::Discovery(_) | Self::PortScan(_) => exit::USAGE,
+            Self::Limits(_) | Self::Discovery(_) | Self::PortScan(_) | Self::Banner(_) => exit::USAGE,
             Self::Interrupted => exit::INTERRUPTED,
             Self::Events(_) | Self::Io(_) | Self::Json(_) | Self::Task(_) => exit::INTERNAL,
         }

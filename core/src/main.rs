@@ -8,7 +8,7 @@ use std::process::ExitCode;
 use std::time::Duration;
 
 use clap::{Parser, Subcommand};
-use octus_core::{discovery, portscan};
+use octus_core::{banner, discovery, portscan};
 use octus_core::events::{
     generate_scan_id, run_with_lifecycle, validate_scan_id, Envelope, VerifiedTarget,
 };
@@ -79,6 +79,18 @@ enum Command {
         #[arg(long, default_value_t = portscan::MAX_PROBES)]
         max_probes: u64,
     },
+    /// M3: açık portlardan banner toplar ve servisi tespit eder.
+    DetectServices {
+        /// ip:port listesi (virgülle ayrılmış), ör. 192.168.1.10:22,192.168.1.10:80
+        #[arg(long, value_delimiter = ',')]
+        endpoints: Vec<String>,
+        /// stdin'den scan-ports çıktısını (NDJSON) oku; yalnızca açık TCP portları alınır.
+        #[arg(long)]
+        from_stdin: bool,
+        /// Uç nokta sayısı üst sınırı.
+        #[arg(long, default_value_t = banner::MAX_ENDPOINTS)]
+        max_endpoints: u64,
+    },
     /// Olay sözleşmesinin JSON Schema'sını üretir (varsayılan: stdout).
     Schema {
         #[arg(long)]
@@ -145,6 +157,32 @@ async fn run(cli: Cli) -> Result<(), CoreError> {
                 portscan::scan(&parsed, &port_list, opts, &throttle, &sink)
                     .await
                     .map(|_| ())
+            })
+            .await
+        }
+        Command::DetectServices {
+            endpoints,
+            from_stdin,
+            max_endpoints,
+        } => {
+            if endpoints.is_empty() && !from_stdin {
+                return Err(banner::BannerError::NoEndpoints.into());
+            }
+            let mut eps = Vec::new();
+            for e in &endpoints {
+                eps.push(banner::input::parse_endpoint(e)?);
+            }
+            if from_stdin {
+                eps.extend(banner::input::read_port_results(std::io::stdin().lock())?);
+            }
+            let opts = banner::Options {
+                max_endpoints,
+                ..banner::Options::default()
+            };
+            opts.validate()?;
+            let sink = EventSink::stdout(resolve_scan_id(cli.scan_id)?);
+            run_with_lifecycle(&sink, Module::Banner, || async {
+                banner::detect(&eps, opts, &throttle, &sink).await.map(|_| ())
             })
             .await
         }

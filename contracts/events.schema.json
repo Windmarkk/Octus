@@ -1,6 +1,31 @@
 {
   "$schema": "http://json-schema.org/draft-07/schema#",
   "definitions": {
+    "Confidence": {
+      "oneOf": [
+        {
+          "description": "Ürün imzası eşleşti.",
+          "enum": [
+            "high"
+          ],
+          "type": "string"
+        },
+        {
+          "description": "Protokol biçimi tanındı ama ürün bilinmiyor.",
+          "enum": [
+            "medium"
+          ],
+          "type": "string"
+        },
+        {
+          "description": "Yalnızca port numarasına dayalı tahmin.",
+          "enum": [
+            "low"
+          ],
+          "type": "string"
+        }
+      ]
+    },
     "DiscoveryMethod": {
       "description": "Bir hostun hangi yöntemle canlı görüldüğü.",
       "enum": [
@@ -51,6 +76,34 @@
           "description": "Zaman aşımı veya ağ ulaşılamaz.",
           "enum": [
             "filtered"
+          ],
+          "type": "string"
+        }
+      ]
+    },
+    "ProbeKind": {
+      "description": "M3: servis bilgisinin hangi probla elde edildiği.",
+      "oneOf": [
+        {
+          "enum": [
+            "http",
+            "redis",
+            "generic",
+            "tls"
+          ],
+          "type": "string"
+        },
+        {
+          "description": "Hiçbir şey göndermeden sunucunun ilk mesajını oku.",
+          "enum": [
+            "passive"
+          ],
+          "type": "string"
+        },
+        {
+          "description": "Yanıt yok; yalnızca port numarasından tahmin.",
+          "enum": [
+            "port_hint"
           ],
           "type": "string"
         }
@@ -286,6 +339,67 @@
         "port",
         "proto",
         "state",
+        "type"
+      ],
+      "type": "object"
+    },
+    {
+      "description": "M3: açık porttan toplanan banner ve servis tespiti.",
+      "properties": {
+        "banner": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "confidence": {
+          "$ref": "#/definitions/Confidence"
+        },
+        "ip": {
+          "$ref": "#/definitions/ScopedIp"
+        },
+        "port": {
+          "format": "uint16",
+          "minimum": 0.0,
+          "type": "integer"
+        },
+        "probe": {
+          "$ref": "#/definitions/ProbeKind"
+        },
+        "product": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "proto": {
+          "$ref": "#/definitions/Proto"
+        },
+        "service": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "type": {
+          "enum": [
+            "service_detected"
+          ],
+          "type": "string"
+        },
+        "version": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "confidence",
+        "ip",
+        "port",
+        "probe",
+        "proto",
         "type"
       ],
       "type": "object"

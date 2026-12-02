@@ -47,6 +47,9 @@ fn schema_lists_every_event_type() {
         "warning",
         "error",
         "host_found",
+        "port_result",
+        "port_scan_summary",
+        "service_detected",
         "scan_finished",
     ] {
         assert!(text.contains(&format!("\"{t}\"")), "şemada {t} yok");

@@ -1,0 +1,200 @@
+{
+  "signatures": [
+    {
+      "service": "ssh",
+      "product": "OpenSSH",
+      "pattern": "^SSH-\\d\\.\\d+-OpenSSH_([\\w.]+)",
+      "example": "SSH-2.0-OpenSSH_8.9p1 Ubuntu-3ubuntu0.1",
+      "confidence": "high"
+    },
+    {
+      "service": "ssh",
+      "product": "Dropbear",
+      "pattern": "^SSH-\\d\\.\\d+-dropbear_([\\w.]+)",
+      "example": "SSH-2.0-dropbear_2022.83",
+      "confidence": "high"
+    },
+    {
+      "service": "ssh",
+      "product": null,
+      "pattern": "^SSH-\\d\\.\\d+-",
+      "example": "SSH-2.0-libssh_0.9.6",
+      "confidence": "medium"
+    },
+    {
+      "service": "ftp",
+      "product": "vsftpd",
+      "pattern": "^220[ -].*vsFTPd ([\\w.]+)",
+      "example": "220 (vsFTPd 3.0.5)",
+      "confidence": "high"
+    },
+    {
+      "service": "ftp",
+      "product": "ProFTPD",
+      "pattern": "^220[ -].*ProFTPD ([\\w.]+)",
+      "example": "220 ProFTPD 1.3.7a Server ready.",
+      "confidence": "high"
+    },
+    {
+      "service": "ftp",
+      "product": "Pure-FTPd",
+      "pattern": "^220[ -].*Pure-FTPd",
+      "example": "220---------- Welcome to Pure-FTPd ----------",
+      "confidence": "high"
+    },
+    {
+      "service": "ftp",
+      "product": null,
+      "pattern": "(?i)^220[ -].*\\bFTP\\b",
+      "example": "220 FTP server ready",
+      "confidence": "medium"
+    },
+    {
+      "service": "smtp",
+      "product": "Postfix",
+      "pattern": "^220[ -].*ESMTP Postfix",
+      "example": "220 mail.example.com ESMTP Postfix (Ubuntu)",
+      "confidence": "high"
+    },
+    {
+      "service": "smtp",
+      "product": "Exim",
+      "pattern": "^220[ -].*Exim ([\\w.]+)",
+      "example": "220 mail ESMTP Exim 4.96 Mon, 01 Jan 2024",
+      "confidence": "high"
+    },
+    {
+      "service": "smtp",
+      "product": "Sendmail",
+      "pattern": "^220[ -].*Sendmail ([\\w./]+)",
+      "example": "220 mail ESMTP Sendmail 8.15.2/8.15.2; Mon",
+      "confidence": "high"
+    },
+    {
+      "service": "smtp",
+      "product": null,
+      "pattern": "^220[ -].*SMTP",
+      "example": "220 mail.example.com ESMTP ready",
+      "confidence": "medium"
+    },
+    {
+      "service": "pop3",
+      "product": "Dovecot",
+      "pattern": "^\\+OK.*Dovecot",
+      "example": "+OK Dovecot ready.",
+      "confidence": "high"
+    },
+    {
+      "service": "pop3",
+      "product": null,
+      "pattern": "^\\+OK",
+      "example": "+OK POP3 server ready",
+      "confidence": "medium"
+    },
+    {
+      "service": "imap",
+      "product": "Dovecot",
+      "pattern": "^\\* OK.*Dovecot",
+      "example": "* OK [CAPABILITY IMAP4rev1] Dovecot ready.",
+      "confidence": "high"
+    },
+    {
+      "service": "imap",
+      "product": null,
+      "pattern": "^\\* OK",
+      "example": "* OK IMAP4rev1 server ready",
+      "confidence": "medium"
+    },
+    {
+      "service": "http",
+      "product": "nginx",
+      "pattern": "(?im)^Server:\\s*nginx(?:/([\\w.]+))?",
+      "example": "HTTP/1.1 200 OK\r\nServer: nginx/1.24.0\r\n\r\n",
+      "confidence": "high"
+    },
+    {
+      "service": "http",
+      "product": "Apache",
+      "pattern": "(?im)^Server:\\s*Apache(?:/([\\w.]+))?",
+      "example": "HTTP/1.1 200 OK\r\nServer: Apache/2.4.58 (Ubuntu)\r\n\r\n",
+      "confidence": "high"
+    },
+    {
+      "service": "http",
+      "product": "IIS",
+      "pattern": "(?im)^Server:\\s*Microsoft-IIS/([\\w.]+)",
+      "example": "HTTP/1.1 200 OK\r\nServer: Microsoft-IIS/10.0\r\n\r\n",
+      "confidence": "high"
+    },
+    {
+      "service": "http",
+      "product": "lighttpd",
+      "pattern": "(?im)^Server:\\s*lighttpd(?:/([\\w.]+))?",
+      "example": "HTTP/1.0 200 OK\r\nServer: lighttpd/1.4.71\r\n\r\n",
+      "confidence": "high"
+    },
+    {
+      "service": "http",
+      "product": null,
+      "pattern": "^HTTP/\\d(?:\\.\\d)? \\d{3}",
+      "example": "HTTP/1.0 400 Bad Request",
+      "confidence": "medium"
+    },
+    {
+      "service": "redis",
+      "product": "Redis",
+      "pattern": "^\\+PONG",
+      "example": "+PONG\r\n",
+      "confidence": "high"
+    },
+    {
+      "service": "redis",
+      "product": "Redis",
+      "pattern": "^-(?:NOAUTH|DENIED)",
+      "example": "-NOAUTH Authentication required.",
+      "confidence": "high"
+    },
+    {
+      "service": "vnc",
+      "product": null,
+      "pattern": "^RFB \\d{3}\\.\\d{3}",
+      "example": "RFB 003.008",
+      "confidence": "high"
+    }
+  ],
+  "port_hints": {
+    "21": "ftp",
+    "22": "ssh",
+    "23": "telnet",
+    "25": "smtp",
+    "53": "dns",
+    "80": "http",
+    "110": "pop3",
+    "111": "rpcbind",
+    "135": "msrpc",
+    "139": "netbios-ssn",
+    "143": "imap",
+    "389": "ldap",
+    "443": "https",
+    "445": "smb",
+    "465": "smtps",
+    "587": "smtp",
+    "631": "ipp",
+    "636": "ldaps",
+    "993": "imaps",
+    "995": "pop3s",
+    "1433": "mssql",
+    "1723": "pptp",
+    "3306": "mysql",
+    "3389": "rdp",
+    "5432": "postgresql",
+    "5900": "vnc",
+    "6379": "redis",
+    "8000": "http",
+    "8080": "http",
+    "8443": "https",
+    "8888": "http",
+    "9100": "jetdirect",
+    "27017": "mongodb"
+  }
+}

@@ -168,3 +168,104 @@ fn scan_ports_include_closed_flag() {
     let r = events.iter().find(|e| e["type"] == "port_result").expect("closed olayı");
     assert_eq!(r["state"], "closed");
 }
+
+
+// ---- M3: detect-services ----
+
+fn octus_stdin(args: &[&str], input: &str) -> Output {
+    use std::io::Write;
+    use std::process::Stdio;
+    let mut child = Command::new(env!("CARGO_BIN_EXE_octus-core"))
+        .args(args)
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .expect("octus-core başlatılamadı");
+    child
+        .stdin
+        .take()
+        .expect("stdin")
+        .write_all(input.as_bytes())
+        .expect("stdin yazılamadı");
+    child.wait_with_output().expect("wait")
+}
+
+fn spawn_sync_banner(payload: &'static [u8], max_conns: usize) -> (u16, std::thread::JoinHandle<()>) {
+    use std::io::Write;
+    let l = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let port = l.local_addr().unwrap().port();
+    let handle = std::thread::spawn(move || {
+        for _ in 0..max_conns {
+            if let Ok((mut s, _)) = l.accept() {
+                let _ = s.write_all(payload);
+            }
+        }
+    });
+    (port, handle)
+}
+
+#[test]
+fn detect_services_via_endpoints_identifies_ssh() {
+    let (port, handle) = spawn_sync_banner(b"SSH-2.0-OpenSSH_8.9p1 Ubuntu\r\n", 1);
+    let ep = format!("127.0.0.1:{port}");
+    let o = octus(&["--timeout-ms", "500", "detect-services", "--endpoints", &ep]);
+    let _ = handle.join();
+    assert_eq!(code(&o), 0);
+    let events = parse_ndjson(&stdout(&o));
+    assert_eq!(types(&events).first().map(String::as_str), Some("scan_started"));
+    assert_eq!(types(&events).last().map(String::as_str), Some("scan_finished"));
+    let svc = events
+        .iter()
+        .find(|e| e["type"] == "service_detected")
+        .expect("service_detected");
+    assert_eq!(svc["service"], "ssh");
+    assert_eq!(svc["product"], "OpenSSH");
+    assert_eq!(svc["version"], "8.9p1");
+    assert_eq!(svc["confidence"], "high");
+    assert_eq!(events.last().unwrap()["module"], "banner");
+}
+
+#[test]
+fn scan_ports_piped_into_detect_services_end_to_end() {
+    // 1 bağlantı scan-ports için, 1 bağlantı detect-services için.
+    let (port, handle) = spawn_sync_banner(b"220 (vsFTPd 3.0.5)\r\n", 2);
+    let p_str = port.to_string();
+    let scan_out = octus(&["--timeout-ms", "500", "scan-ports", "127.0.0.1", "--ports", &p_str]);
+    assert_eq!(code(&scan_out), 0);
+
+    let det_out = octus_stdin(
+        &["--timeout-ms", "500", "detect-services", "--from-stdin"],
+        &stdout(&scan_out),
+    );
+    let _ = handle.join();
+    assert_eq!(code(&det_out), 0);
+    let events = parse_ndjson(&stdout(&det_out));
+    let svc = events
+        .iter()
+        .find(|e| e["type"] == "service_detected")
+        .expect("service_detected");
+    assert_eq!(svc["service"], "ftp");
+    assert_eq!(svc["product"], "vsftpd");
+    assert_eq!(svc["version"], "3.0.5");
+}
+
+#[test]
+fn detect_services_rejects_missing_invalid_and_out_of_scope_inputs() {
+    // Hiç girdi yok -> 2
+    assert_eq!(code(&octus(&["detect-services"])), 2);
+    // Geçersiz port -> 2
+    assert_eq!(code(&octus(&["detect-services", "--endpoints", "127.0.0.1:0"])), 2);
+    // Kapsam dışı endpoint -> 3
+    let o = octus(&["detect-services", "--endpoints", "8.8.8.8:80"]);
+    assert_eq!(code(&o), 3);
+    assert!(stdout(&o).trim().is_empty());
+    // Stdin içinde kapsam dışı satır -> 3
+    let bad_stdin = r#"{"type":"port_result","ip":"1.1.1.1","port":80,"proto":"tcp","state":"open"}"#;
+    let o = octus_stdin(&["detect-services", "--from-stdin"], bad_stdin);
+    assert_eq!(code(&o), 3);
+    assert!(stdout(&o).trim().is_empty());
+    // max_endpoints tavan üstü -> 2
+    let o = octus(&["detect-services", "--endpoints", "127.0.0.1:22", "--max-endpoints", "999999"]);
+    assert_eq!(code(&o), 2);
+}

@@ -68,6 +68,31 @@ pub enum Proto {
     Tcp,
 }
 
+/// M3: servis bilgisinin hangi probla elde edildiği.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum ProbeKind {
+    /// Hiçbir şey göndermeden sunucunun ilk mesajını oku.
+    Passive,
+    Http,
+    Redis,
+    Generic,
+    Tls,
+    /// Yanıt yok; yalnızca port numarasından tahmin.
+    PortHint,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum Confidence {
+    /// Ürün imzası eşleşti.
+    High,
+    /// Protokol biçimi tanındı ama ürün bilinmiyor.
+    Medium,
+    /// Yalnızca port numarasına dayalı tahmin.
+    Low,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, JsonSchema)]
 pub struct VerifiedTarget {
     /// Normalize edilmiş hedef (IP veya CIDR).
@@ -114,6 +139,18 @@ pub enum Event {
         state: PortState,
         service: Option<String>,
         banner: Option<String>,
+    },
+    /// M3: açık porttan toplanan banner ve servis tespiti.
+    ServiceDetected {
+        ip: ScopedIp,
+        port: u16,
+        proto: Proto,
+        service: Option<String>,
+        product: Option<String>,
+        version: Option<String>,
+        banner: Option<String>,
+        probe: ProbeKind,
+        confidence: Confidence,
     },
     /// M2: port taramasının bitiş özeti (kapalı portlar olay olarak yayınlanmasa da sayılır).
     PortScanSummary {
