@@ -101,7 +101,34 @@ anlık olay yayını, Ctrl+C iptali (status: cancelled, çıkış kodu 5), testl
 ------------------------------------------------------------------------
 M3 EKSİKLİKLER (Banner / servis tespiti)
 ------------------------------------------------------------------------
-(Henüz incelenmedi.)
+Yapıldı: ServiceDetected / ProbeKind / Confidence olayları, banner/ modülü
+(pasif okuma, HTTP/Redis/genel prob, minimal TLS ClientHello tespiti,
+MySQL/MariaDB ve Telnet ikili protokol tespiti), data/signatures.json (~23
+imza + port ipuçları), banner temizleme ve 1024 karakter sınırı, detect-services
+CLI (--endpoints, --from-stdin), Ctrl+C iptali, şema güncellemesi ve testler.
+
+[ ] 1. Python tarafı henüz yok.
+       Sürüm -> bilinen zafiyet eşlemesi ve normalizasyon Faz 7 (Finding
+       motoru) ile birlikte yazılacak.
+[ ] 2. Standart dışı portlarda HTTP/TLS/Redis tespiti sınırlı.
+       Örneğin 9999'da çalışan bir HTTP sunucusuna yalnızca pasif + genel
+       (\r\n) gönderilir; HTTP probu yalnızca HTTP_PORTS listesinde denenir.
+       -> Yanıt gelmezse opsiyonel HTTP/TLS yedek probu (--deep-probe)
+          eklenebilir.
+[ ] 3. İmza eşleme tek tek Regex ile dönüyor (RegexSet değil).
+       ~23 imza için hızlı ama yüzlerce imzaya çıkılırsa RegexSet ile ilk
+       eleme yapılmalı.
+[ ] 4. İmza kapsamı sınırlı (~23 imza).
+       nmap service-probes uyumu, SMB/RDP/SNMP/PostgreSQL/MongoDB/LDAP
+       müzakere probları yok.
+[ ] 5. UDP servis tespiti yok (DNS, SNMP, NTP, SSDP).
+[ ] 6. TLS üzerindeki uygulama protokolü (HTTPS, IMAPS, SMTPS) çözülmüyor.
+       TLS tespit edilince duruyor; sertifika ve protokol ayrıntısı M4'e
+       bırakıldı.
+[ ] 7. HTTP başlık / teknoloji analizi (X-Powered-By, HTML title, yönlendirme)
+       ve işletim sistemi tahmini yok.
+[ ] 8. Gerçek ağdaki canlı servislerle doğrulama yapılmadı (yalnızca loopback
+       sahte sunucu testleri).
 
 ------------------------------------------------------------------------
 M4 EKSİKLİKLER (TLS denetimi)
