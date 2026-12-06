@@ -8,7 +8,7 @@ use std::process::ExitCode;
 use std::time::Duration;
 
 use clap::{Parser, Subcommand};
-use octus_core::{banner, discovery, portscan};
+use octus_core::{banner, discovery, passive, portscan, tls};
 use octus_core::events::{
     generate_scan_id, run_with_lifecycle, validate_scan_id, Envelope, VerifiedTarget,
 };
@@ -90,6 +90,39 @@ enum Command {
         /// Uç nokta sayısı üst sınırı.
         #[arg(long, default_value_t = banner::MAX_ENDPOINTS)]
         max_endpoints: u64,
+    },
+    /// M4: TLS el sıkışması, sertifika ve eski protokol (TLS 1.0/1.1) denetimi.
+    AuditTls {
+        /// ip:port listesi (virgülle ayrılmış), ör. 192.168.1.10:443,192.168.1.10:8443
+        #[arg(long, value_delimiter = ',')]
+        endpoints: Vec<String>,
+        /// stdin'den detect-services (service=tls) veya scan-ports (open TCP) NDJSON çıktısını oku.
+        #[arg(long)]
+        from_stdin: bool,
+        /// Uç nokta sayısı üst sınırı.
+        #[arg(long, default_value_t = tls::MAX_ENDPOINTS)]
+        max_endpoints: u64,
+        /// Eski TLS 1.0/1.1 ek probunu atla.
+        #[arg(long)]
+        no_legacy_check: bool,
+        /// İsteğe bağlı SNI alan adı (iç ağ sanal sunucuları için).
+        #[arg(long)]
+        sni: Option<String>,
+    },
+    /// M5: pasif ARP/DHCP izleme (ağa paket göndermez; CAP_NET_RAW gerekir).
+    MonitorPassive {
+        /// Dinlenecek ağ arayüzü (verilmezse ilk uygun IPv4 arayüz seçilir).
+        #[arg(long)]
+        interface: Option<String>,
+        /// Dinleme süresi (saniye; 0 = Ctrl+C gelene kadar).
+        #[arg(long, default_value_t = passive::DEFAULT_DURATION_SECS)]
+        duration_secs: u64,
+        /// İzlenecek ağ geçidi IPv4 adresi (verilmezse DHCP Option 3'ten öğrenilir).
+        #[arg(long)]
+        gateway: Option<String>,
+        /// Yetkili DHCP sunucuları (virgülle ayrılmış IPv4 listesi).
+        #[arg(long, value_delimiter = ',')]
+        allowed_dhcp: Vec<String>,
     },
     /// Olay sözleşmesinin JSON Schema'sını üretir (varsayılan: stdout).
     Schema {
@@ -183,6 +216,63 @@ async fn run(cli: Cli) -> Result<(), CoreError> {
             let sink = EventSink::stdout(resolve_scan_id(cli.scan_id)?);
             run_with_lifecycle(&sink, Module::Banner, || async {
                 banner::detect(&eps, opts, &throttle, &sink).await.map(|_| ())
+            })
+            .await
+        }
+        Command::AuditTls {
+            endpoints,
+            from_stdin,
+            max_endpoints,
+            no_legacy_check,
+            sni,
+        } => {
+            if endpoints.is_empty() && !from_stdin {
+                return Err(tls::TlsError::NoEndpoints.into());
+            }
+            let mut eps = Vec::new();
+            for e in &endpoints {
+                eps.push(tls::input::parse_endpoint(e)?);
+            }
+            if from_stdin {
+                eps.extend(tls::input::read_stdin_endpoints(std::io::stdin().lock())?);
+            }
+            let opts = tls::Options {
+                max_endpoints,
+                check_legacy: !no_legacy_check,
+                sni,
+            };
+            opts.validate()?;
+            let sink = EventSink::stdout(resolve_scan_id(cli.scan_id)?);
+            run_with_lifecycle(&sink, Module::Tls, || async {
+                tls::audit(&eps, opts, &throttle, &sink).await.map(|_| ())
+            })
+            .await
+        }
+        Command::MonitorPassive {
+            interface,
+            duration_secs,
+            gateway,
+            allowed_dhcp,
+        } => {
+            let parsed_gw = match gateway {
+                Some(raw) => Some(raw.parse::<octus_core::ScopedIp>()?),
+                None => None,
+            };
+            let mut parsed_dhcp = Vec::with_capacity(allowed_dhcp.len());
+            for raw in &allowed_dhcp {
+                parsed_dhcp.push(raw.parse::<octus_core::ScopedIp>()?);
+            }
+            let opts = passive::Options {
+                interface,
+                duration: (duration_secs > 0).then(|| Duration::from_secs(duration_secs)),
+                gateway: parsed_gw,
+                allowed_dhcp: parsed_dhcp,
+            };
+            // Yapılandırmayı (örn. IPv6 reddi) ve arayüzü yayın başlamadan doğrula.
+            let _ = opts.to_detector_config()?;
+            let sink = EventSink::stdout(resolve_scan_id(cli.scan_id)?);
+            run_with_lifecycle(&sink, Module::Passive, || async {
+                passive::monitor(opts, &sink).await.map(|_| ())
             })
             .await
         }

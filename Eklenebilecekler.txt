@@ -133,12 +133,50 @@ CLI (--endpoints, --from-stdin), Ctrl+C iptali, şema güncellemesi ve testler.
 ------------------------------------------------------------------------
 M4 EKSİKLİKLER (TLS denetimi)
 ------------------------------------------------------------------------
-(Henüz incelenmedi.)
+Yapıldı: TlsInfo / TlsAuditSummary olayları, tls/ modülü (tokio-rustls +
+ring ile saf Rust TLS 1.2/1.3 el sıkışması, ham DER sertifika yakalama,
+x509-parser ile subject/issuer/SAN/not_before/not_after/expired/
+self_signed/sig_alg/weak_sig/key_type/key_bits/chain_len analizi, ALPN ve
+zayıf şifre sınıflandırması, ham ClientHello/ServerHello ile TLS 1.0/1.1
+probu), audit-tls CLI (--endpoints, --from-stdin, --no-legacy-check,
+--sni), Ctrl+C iptali, şema güncellemesi ve loopback testleri.
+
+[ ] 1. STARTTLS yükseltmesi yok.
+       SMTP (25/587), IMAP (143), POP3 (110), FTP (21) gibi düz portlarda
+       STARTTLS müzakeresi yapılmıyor; yalnızca doğrudan TLS destekleniyor.
+[ ] 2. Yalnızca TLS 1.0/1.1 konuşan sunucularda sertifika çıkarımı yok.
+       Legacy-only sunucuda ServerHello sürüm ve şifre takımı raporlanıyor
+       fakat ham Certificate kaydı ayrıştırılmıyor (not_after=0, chain_len=0).
+[ ] 3. Tam sertifika zinciri doğrulaması ve OCSP/CRL kontrolü yok.
+       İç ağ (RFC 1918) cihazları çoğunlukla self-signed veya özel CA
+       kullandığından yalnızca yaprak sertifika alanları inceleniyor; özel
+       CA paketi (--ca-bundle) ile güven doğrulaması eklenebilir.
+[ ] 4. Zayıf şifre takımı taraması yalnızca müzakere edilen tek şifreyi
+       denetler; sunucunun kabul ettiği tüm zayıf şifreleri tek tek
+       numaralandırmaz (cipher enumeration).
+[ ] 5. Gerçek ağdaki canlı TLS servisleriyle doğrulama yapılmadı (yalnızca
+       loopback sahte TLS sunucu testleri).
 
 ------------------------------------------------------------------------
 M5 EKSİKLİKLER (Pasif ARP/DHCP)
 ------------------------------------------------------------------------
-(Henüz incelenmedi.)
+Yapıldı: PassiveAlert (arp_conflict, gateway_mac_change, rogue_dhcp) ve
+PassiveSummary olayları, CoreError::PermissionDenied (çıkış kodu 4),
+passive/ modülü (saf Rust Ethernet/ARP/DHCP RFC 2131 ayrıştırıcı, anomali
+durum makinesi, otomatik DHCP Option 3 gateway öğrenimi, 60 sn tekrar
+bastırma, pnet::datalink pasif rx yakalama), monitor-passive CLI
+(--interface, --duration-secs, --gateway, --allowed-dhcp), Ctrl+C iptali,
+şema güncellemesi ve sentetik çerçeve testleri.
+
+[ ] 1. Gerçek ağda CAP_NET_RAW / root doğrulaması yapılmadı.
+       Yalnızca yetkisiz ortamda sentetik Ethernet/ARP/DHCP çerçeveleri ve
+       CLI doğrulama testleri çalıştırıldı.
+[ ] 2. IPv6 NDP / Rogue Router Advertisement (RA) izleme yok.
+       Yalnızca IPv4 ARP ve DHCPv4 destekleniyor.
+[ ] 3. Çevrimdışı PCAP dosyası okuma (--from-pcap) yok.
+       Olay inceleme / adli analiz için pcap girişi eklenebilir.
+[ ] 4. ARP fırtınası (ARP flood / gratuitous ARP oranı) eşik uyarısı yok;
+       yalnızca IP->MAC değişikliği izleniyor.
 
 ------------------------------------------------------------------------
 M6 EKSİKLİKLER (Güvensiz protokoller / Finding motoru)

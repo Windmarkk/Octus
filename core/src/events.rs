@@ -93,6 +93,15 @@ pub enum Confidence {
     Low,
 }
 
+/// M5: pasif L2 izlemede üretilen anomali türü.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum PassiveAlertKind {
+    ArpConflict,
+    GatewayMacChange,
+    RogueDhcp,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, JsonSchema)]
 pub struct VerifiedTarget {
     /// Normalize edilmiş hedef (IP veya CIDR).
@@ -158,6 +167,53 @@ pub enum Event {
         open: u64,
         closed: u64,
         filtered: u64,
+    },
+    /// M4: TLS el sıkışması ve sertifika denetim sonucu.
+    TlsInfo {
+        ip: ScopedIp,
+        port: u16,
+        version: String,
+        cipher: String,
+        weak_cipher: bool,
+        alpn: Option<String>,
+        subject: Option<String>,
+        issuer: Option<String>,
+        san: Vec<String>,
+        /// Sertifika başlangıç zamanı (Unix saniye).
+        not_before: i64,
+        /// Sertifika bitiş zamanı (Unix saniye).
+        not_after: i64,
+        expired: bool,
+        self_signed: bool,
+        sig_alg: String,
+        weak_sig: bool,
+        key_type: Option<String>,
+        key_bits: Option<u32>,
+        deprecated_versions: Vec<String>,
+        chain_len: u32,
+    },
+    /// M4: TLS denetiminin bitiş özeti.
+    TlsAuditSummary {
+        endpoints: u64,
+        audited: u64,
+        non_tls: u64,
+        unreachable: u64,
+    },
+    /// M5: pasif ARP/DHCP izleme uyarısı.
+    PassiveAlert {
+        kind: PassiveAlertKind,
+        ip: Option<ScopedIp>,
+        mac: Option<String>,
+        previous_mac: Option<String>,
+        detail: String,
+    },
+    /// M5: pasif izleme bitiş özeti.
+    PassiveSummary {
+        interface: String,
+        frames_processed: u64,
+        arp_packets: u64,
+        dhcp_packets: u64,
+        alerts: u64,
     },
     ScanFinished {
         module: Module,

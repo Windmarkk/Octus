@@ -269,3 +269,158 @@ fn detect_services_rejects_missing_invalid_and_out_of_scope_inputs() {
     let o = octus(&["detect-services", "--endpoints", "127.0.0.1:22", "--max-endpoints", "999999"]);
     assert_eq!(code(&o), 2);
 }
+
+// ---- M4: audit-tls ----
+
+#[allow(deprecated)]
+fn spawn_tls_listener(max_conns: usize) -> (u16, std::thread::JoinHandle<()>) {
+    use std::sync::Arc;
+    use rcgen::{CertificateParams, KeyPair};
+    use rustls::crypto::ring;
+    use rustls::pki_types::PrivateKeyDer;
+    use rustls::ServerConfig;
+    use tokio_rustls::TlsAcceptor;
+
+    let rt = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .unwrap();
+    let std_listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let port = std_listener.local_addr().unwrap().port();
+    std_listener.set_nonblocking(true).unwrap();
+
+    let params = CertificateParams::new(vec!["cli-test.local".to_string()]).unwrap();
+    let key = KeyPair::generate().unwrap();
+    let cert = params.self_signed(&key).unwrap();
+    let key_der = PrivateKeyDer::Pkcs8(key.serialize_der().into());
+    let provider = Arc::new(ring::default_provider());
+    let cfg = ServerConfig::builder_with_provider(provider)
+        .with_safe_default_protocol_versions()
+        .unwrap()
+        .with_no_client_auth()
+        .with_single_cert(vec![cert.der().clone()], key_der)
+        .unwrap();
+    let acceptor = TlsAcceptor::from(Arc::new(cfg));
+
+    let handle = std::thread::spawn(move || {
+        rt.block_on(async move {
+            let listener = tokio::net::TcpListener::from_std(std_listener).unwrap();
+            for _ in 0..max_conns {
+                if let Ok((sock, _)) = listener.accept().await {
+                    let _ = acceptor.accept(sock).await;
+                }
+            }
+        });
+    });
+    (port, handle)
+}
+
+#[test]
+fn audit_tls_via_endpoints_inspects_tls_server() {
+    let (port, handle) = spawn_tls_listener(1);
+    let ep = format!("127.0.0.1:{port}");
+    let o = octus(&[
+        "--timeout-ms",
+        "800",
+        "audit-tls",
+        "--endpoints",
+        &ep,
+        "--no-legacy-check",
+    ]);
+    let _ = handle.join();
+    assert_eq!(code(&o), 0);
+    let events = parse_ndjson(&stdout(&o));
+    assert_eq!(types(&events).first().map(String::as_str), Some("scan_started"));
+    assert_eq!(types(&events).last().map(String::as_str), Some("scan_finished"));
+    assert_eq!(events.last().unwrap()["module"], "tls");
+
+    let info = events
+        .iter()
+        .find(|e| e["type"] == "tls_info")
+        .expect("tls_info");
+    assert_eq!(info["port"], port);
+    assert_eq!(info["self_signed"], true);
+    assert_eq!(info["expired"], false);
+    assert!(info["san"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .any(|s| s == "cli-test.local"));
+}
+
+#[test]
+fn scan_ports_piped_into_audit_tls_end_to_end() {
+    // 1 bağlantı scan-ports için, 1 bağlantı audit-tls için.
+    let (port, handle) = spawn_tls_listener(2);
+    let p_str = port.to_string();
+    let scan_out = octus(&["--timeout-ms", "800", "scan-ports", "127.0.0.1", "--ports", &p_str]);
+    assert_eq!(code(&scan_out), 0);
+
+    let tls_out = octus_stdin(
+        &[
+            "--timeout-ms",
+            "800",
+            "audit-tls",
+            "--from-stdin",
+            "--no-legacy-check",
+        ],
+        &stdout(&scan_out),
+    );
+    let _ = handle.join();
+    assert_eq!(code(&tls_out), 0);
+    let events = parse_ndjson(&stdout(&tls_out));
+    let info = events
+        .iter()
+        .find(|e| e["type"] == "tls_info")
+        .expect("tls_info");
+    assert_eq!(info["ip"], "127.0.0.1");
+    assert_eq!(info["port"], port);
+}
+
+#[test]
+fn audit_tls_rejects_missing_invalid_and_out_of_scope_inputs() {
+    assert_eq!(code(&octus(&["audit-tls"])), 2);
+    assert_eq!(code(&octus(&["audit-tls", "--endpoints", "127.0.0.1:0"])), 2);
+    let o = octus(&["audit-tls", "--endpoints", "8.8.8.8:443"]);
+    assert_eq!(code(&o), 3);
+    assert!(stdout(&o).trim().is_empty());
+    let bad_stdin = r#"{"type":"service_detected","ip":"1.1.1.1","port":443,"service":"tls"}"#;
+    let o = octus_stdin(&["audit-tls", "--from-stdin"], bad_stdin);
+    assert_eq!(code(&o), 3);
+    assert!(stdout(&o).trim().is_empty());
+    let o = octus(&["audit-tls", "--endpoints", "127.0.0.1:443", "--max-endpoints", "999999"]);
+    assert_eq!(code(&o), 2);
+}
+
+// ---- M5: monitor-passive ----
+
+#[test]
+fn monitor_passive_rejects_out_of_scope_gateway_and_dhcp() {
+    let o = octus(&["monitor-passive", "--gateway", "8.8.8.8"]);
+    assert_eq!(code(&o), 3);
+    assert!(stdout(&o).trim().is_empty());
+
+    let o = octus(&["monitor-passive", "--allowed-dhcp", "192.168.1.1,1.1.1.1"]);
+    assert_eq!(code(&o), 3);
+    assert!(stdout(&o).trim().is_empty());
+}
+
+#[test]
+fn monitor_passive_rejects_unknown_interface_and_ipv6_gateway() {
+    let o = octus(&[
+        "monitor-passive",
+        "--interface",
+        "octus_olmayan_if0",
+        "--duration-secs",
+        "1",
+    ]);
+    assert_eq!(code(&o), 2);
+    let events = parse_ndjson(&stdout(&o));
+    assert!(events
+        .iter()
+        .any(|e| e["type"] == "error" && e["code"] == "passive_error"));
+
+    let o = octus(&["monitor-passive", "--gateway", "::1"]);
+    assert_eq!(code(&o), 2);
+    assert!(stdout(&o).trim().is_empty());
+}

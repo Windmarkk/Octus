@@ -50,6 +50,10 @@ fn schema_lists_every_event_type() {
         "port_result",
         "port_scan_summary",
         "service_detected",
+        "tls_info",
+        "tls_audit_summary",
+        "passive_alert",
+        "passive_summary",
         "scan_finished",
     ] {
         assert!(text.contains(&format!("\"{t}\"")), "şemada {t} yok");
